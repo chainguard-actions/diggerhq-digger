@@ -1,0 +1,100 @@
+name: Test local-dev-mode passes inputs to digger as env vars
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Create fake digger CLI that dumps its environment
+        run: |
+          mkdir -p /tmp/fakedigger
+          cat > /tmp/fakedigger/digger <<'EOF'
+          #!/usr/bin/env bash
+          env > /tmp/fakedigger/env.txt
+          echo "fake digger ran in $(pwd)"
+          EOF
+          chmod +x /tmp/fakedigger/digger
+
+      - name: Run action in local dev mode with many inputs
+        id: action
+        uses: .
+        with:
+          local-dev-mode: "true"
+          local-dev-cli-path: "/tmp/fakedigger"
+          configure-checkout: "false"
+          # cloud setup is disabled; credentials are passed but must not trigger setup steps
+          setup-aws: "false"
+          aws-access-key-id: "AKIAFAKEFAKEFAKE"
+          aws-secret-access-key: "fake-secret"
+          aws-role-to-assume: "arn:aws:iam::123456789012:role/fake"
+          aws-web-identity-token-file: "/tmp/fake-token-file"
+          setup-azure: "false"
+          azure-client-id: "00000000-0000-0000-0000-000000000001"
+          azure-tenant-id: "00000000-0000-0000-0000-000000000002"
+          azure-subscription-id: "00000000-0000-0000-0000-000000000003"
+          setup-google-cloud: "false"
+          google-auth-credentials: "{}"
+          google-workload-identity-provider: "projects/1/locations/global/workloadIdentityPools/p/providers/x"
+          google-workload-identity-provider-audience: "fake-audience"
+          google-service-account: "sa@fake.iam.gserviceaccount.com"
+          google-lock-bucket: "my-lock-bucket"
+          upload-plan-destination: "aws"
+          upload-plan-destination-s3-bucket: "my-plan-bucket"
+          upload-plan-destination-s3-encryption-enabled: "true"
+          upload-plan-destination-s3-encryption-type: "KMS"
+          upload-plan-destination-s3-encryption-kms-key-id: "kms-key-123"
+          upload-plan-destination-azure-container: "my-container"
+          upload-plan-destination-azure-storage-account: "mystorageacct"
+          upload-plan-destination-gcp-bucket: "my-gcp-bucket"
+          digger-filename: "digger-custom.yml"
+          digger-organisation: "my-org"
+          digger-private-key: "fake-private-key"
+          digger-token: "fake-digger-token"
+          digger-hostname: "https://digger.example.com"
+          mode: "manual"
+          command: "digger plan"
+          project: "my-project"
+          log-level: "DEBUG"
+
+      - name: Assert env vars passed to digger
+        run: |
+          F=/tmp/fakedigger/env.txt
+          if [ ! -f "$F" ]; then
+            echo "FAIL: fake digger was not executed"
+            exit 1
+          fi
+          fail=0
+          check() {
+            local name="$1" expected="$2"
+            local actual
+            actual="$(grep -E "^${name}=" "$F" | head -n1 | cut -d= -f2-)"
+            echo "$name: '$actual'"
+            if [ "$actual" != "$expected" ]; then
+              echo "FAIL: expected $name='$expected'"
+              fail=1
+            fi
+          }
+          check PLAN_UPLOAD_DESTINATION "aws"
+          check AWS_S3_BUCKET "my-plan-bucket"
+          check PLAN_UPLOAD_S3_ENCRYPTION_ENABLED "true"
+          check PLAN_UPLOAD_S3_ENCRYPTION_TYPE "KMS"
+          check PLAN_UPLOAD_S3_ENCRYPTION_KMS_ID "kms-key-123"
+          check PLAN_UPLOAD_AZURE_STORAGE_CONTAINER_NAME "my-container"
+          check PLAN_UPLOAD_AZURE_STORAGE_ACCOUNT_NAME "mystorageacct"
+          check GOOGLE_STORAGE_PLAN_ARTEFACT_BUCKET "my-gcp-bucket"
+          check GOOGLE_STORAGE_LOCK_BUCKET "my-lock-bucket"
+          check DIGGER_FILENAME "digger-custom.yml"
+          check DIGGER_ORGANISATION "my-org"
+          check DIGGER_PRIVATE_KEY "fake-private-key"
+          check DIGGER_TOKEN "fake-digger-token"
+          check DIGGER_HOSTNAME "https://digger.example.com"
+          check INPUT_DIGGER_MODE "manual"
+          check INPUT_DIGGER_COMMAND "digger plan"
+          check INPUT_DIGGER_PROJECT "my-project"
+          check DIGGER_LOG_LEVEL "DEBUG"
+          if [ "$fail" -ne 0 ]; then
+            exit 1
+          fi
+          echo "PASS: all inputs passed through to digger"
