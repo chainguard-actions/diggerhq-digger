@@ -1,0 +1,73 @@
+name: Test digger/upload inputs are passed to the digger CLI env
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Create fake digger binary that records its environment
+        run: |
+          mkdir -p /tmp/fake-digger
+          cat > /tmp/fake-digger/digger <<'EOF'
+          #!/bin/bash
+          env | sort > /tmp/fake-digger/env.txt
+          echo "fake digger ran"
+          EOF
+          chmod +x /tmp/fake-digger/digger
+
+      - name: Run action in local dev mode
+        id: action
+        uses: .
+        with:
+          local-dev-mode: "true"
+          local-dev-cli-path: /tmp/fake-digger
+          configure-checkout: "false"
+          no-backend: "true"
+          digger-filename: digger-test.yml
+          digger-organisation: test-org
+          digger-private-key: test-private-key
+          digger-token: test-digger-token
+          google-lock-bucket: test-lock-bucket
+          upload-plan-destination: aws
+          upload-plan-destination-s3-bucket: test-s3-bucket
+          upload-plan-destination-s3-encryption-enabled: "true"
+          upload-plan-destination-s3-encryption-type: KMS
+          upload-plan-destination-s3-encryption-kms-key-id: test-kms-key
+          upload-plan-destination-azure-container: test-container
+          upload-plan-destination-azure-storage-account: test-account
+          upload-plan-destination-gcp-bucket: test-gcp-bucket
+
+      - name: Assert env vars were passed to digger
+        run: |
+          F=/tmp/fake-digger/env.txt
+          if [ ! -f "$F" ]; then
+            echo "FAIL: fake digger was not executed"
+            exit 1
+          fi
+          fail=0
+          check() {
+            local expected="$1=$2"
+            if grep -qxF "$expected" "$F"; then
+              echo "PASS: $expected"
+            else
+              echo "FAIL: expected '$expected', got: $(grep "^$1=" "$F" || echo '<unset>')"
+              fail=1
+            fi
+          }
+          check DIGGER_FILENAME digger-test.yml
+          check DIGGER_ORGANISATION test-org
+          check DIGGER_PRIVATE_KEY test-private-key
+          check DIGGER_TOKEN test-digger-token
+          check GOOGLE_STORAGE_LOCK_BUCKET test-lock-bucket
+          check PLAN_UPLOAD_DESTINATION aws
+          check AWS_S3_BUCKET test-s3-bucket
+          check PLAN_UPLOAD_S3_ENCRYPTION_ENABLED true
+          check PLAN_UPLOAD_S3_ENCRYPTION_TYPE KMS
+          check PLAN_UPLOAD_S3_ENCRYPTION_KMS_ID test-kms-key
+          check PLAN_UPLOAD_AZURE_STORAGE_CONTAINER_NAME test-container
+          check PLAN_UPLOAD_AZURE_STORAGE_ACCOUNT_NAME test-account
+          check GOOGLE_STORAGE_PLAN_ARTEFACT_BUCKET test-gcp-bucket
+          check NO_BACKEND true
+          exit $fail

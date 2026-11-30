@@ -1,0 +1,56 @@
+name: Test cloud credential inputs are ignored when setup flags are false
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Create fake digger binary that records its environment
+        run: |
+          mkdir -p /tmp/fake-digger
+          cat > /tmp/fake-digger/digger <<'EOF'
+          #!/bin/bash
+          env | sort > /tmp/fake-digger/env.txt
+          echo "fake digger ran"
+          EOF
+          chmod +x /tmp/fake-digger/digger
+
+      - name: Run action with cloud inputs but setup disabled
+        id: action
+        uses: .
+        with:
+          local-dev-mode: "true"
+          local-dev-cli-path: /tmp/fake-digger
+          configure-checkout: "false"
+          no-backend: "true"
+          setup-aws: "false"
+          aws-access-key-id: AKIAFAKEFAKEFAKE
+          aws-secret-access-key: fake-secret
+          aws-role-to-assume: arn:aws:iam::123456789012:role/fake
+          aws-web-identity-token-file: /tmp/fake-token-file
+          setup-azure: "false"
+          azure-client-id: 00000000-0000-0000-0000-000000000001
+          azure-tenant-id: 00000000-0000-0000-0000-000000000002
+          azure-subscription-id: 00000000-0000-0000-0000-000000000003
+          setup-google-cloud: "false"
+          google-auth-credentials: '{"type":"service_account"}'
+          google-workload-identity-provider: projects/1/locations/global/workloadIdentityPools/p/providers/x
+          google-workload-identity-provider-audience: fake-audience
+          google-service-account: fake@fake.iam.gserviceaccount.com
+
+      - name: Assert digger ran without cloud credentials being configured
+        run: |
+          F=/tmp/fake-digger/env.txt
+          if [ ! -f "$F" ]; then
+            echo "FAIL: fake digger was not executed"
+            exit 1
+          fi
+          for v in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_ROLE_ARN GOOGLE_APPLICATION_CREDENTIALS CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE; do
+            if grep -q "^$v=" "$F"; then
+              echo "FAIL: $v unexpectedly set: $(grep "^$v=" "$F")"
+              exit 1
+            fi
+            echo "PASS: $v not set"
+          done
