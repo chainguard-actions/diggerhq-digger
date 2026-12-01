@@ -328,22 +328,22 @@ runs:
         exit 1
       shell: bash
       if: inputs.setup-google-cloud == 'true'
-    - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+    - uses: chainguard-actions/actions-checkout@75017d05bc16582477f1e006f4e6e87ddd3018cc # v4.3.1
       with:
         clean: false
         ref: refs/pull/${{ github.event.issue.number }}/merge
       if: ${{ github.event_name == 'issue_comment' && inputs.configure-checkout == 'true' }}
-    - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+    - uses: chainguard-actions/actions-checkout@75017d05bc16582477f1e006f4e6e87ddd3018cc # v4.3.1
       with:
         clean: false
       if: ${{ github.event_name != 'issue_comment' && inputs.configure-checkout == 'true' }}
     - name: Set up Google Auth Using A Service Account Key
-      uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
+      uses: chainguard-actions/google-github-actions-auth@61f9f8d42b7690fd56e490d5340cfb7e9a2a3699 # v2.1.13
       with:
         credentials_json: "${{ inputs.google-auth-credentials }}"
       if: ${{ inputs.setup-google-cloud == 'true' && inputs.google-auth-credentials != '' }}
     - name: Set up Google Auth Using Workload Identity Federation
-      uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
+      uses: chainguard-actions/google-github-actions-auth@61f9f8d42b7690fd56e490d5340cfb7e9a2a3699 # v2.1.13
       with:
         token_format: access_token
         service_account: ${{ inputs.google-service-account }}
@@ -351,10 +351,10 @@ runs:
         audience: ${{ inputs.google-workload-identity-provider-audience }}
       if: ${{ inputs.setup-google-cloud == 'true' && inputs.google-workload-identity-provider != '' }}
     - name: Set up Cloud SDK
-      uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2.2.1
+      uses: chainguard-actions/google-github-actions-setup-gcloud@5b99840fe8755620d86267b99ee2bd2de00e49d2 # v2.2.1
       if: inputs.setup-google-cloud == 'true'
     - name: Configure AWS credentials
-      uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+      uses: chainguard-actions/aws-actions-configure-aws-credentials@5762117f0901516c8766d5d0eb9ef9e171b5cce9 # v4.3.1
       with:
         aws-access-key-id: ${{ inputs.aws-access-key-id }}
         aws-secret-access-key: ${{ inputs.aws-secret-access-key }}
@@ -362,7 +362,7 @@ runs:
         role-duration-seconds: ${{ inputs.aws-role-duration-seconds }}
       if: ${{ inputs.setup-aws == 'true' && inputs.aws-role-to-assume == '' }}
     - name: Configure OIDC AWS credentials
-      uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+      uses: chainguard-actions/aws-actions-configure-aws-credentials@5762117f0901516c8766d5d0eb9ef9e171b5cce9 # v4.3.1
       with:
         role-to-assume: ${{ inputs.aws-role-to-assume }}
         aws-region: ${{ inputs.aws-region }}
@@ -370,7 +370,7 @@ runs:
         role-duration-seconds: ${{ inputs.aws-role-duration-seconds }}
       if: ${{ inputs.setup-aws == 'true' && inputs.aws-role-to-assume != '' }}
     - name: Configure OIDC Azure credentials
-      uses: azure/login@a65d910e8af852a8061c627c456678983e180302 # v2.2.0
+      uses: chainguard-actions/azure-login@d0fb3d5f18e718d04b39fdb47c675c9836c39248 # v2.2.0
       with:
         client-id: ${{ inputs.azure-client-id }}
         tenant-id: ${{ inputs.azure-tenant-id }}
@@ -390,7 +390,7 @@ runs:
         echo "TF_PLUGIN_CACHE_DIR=$CACHE_DIR" >> "$GITHUB_ENV"
         echo "TG_PROVIDER_CACHE_DIR=$CACHE_DIR" >> "$GITHUB_ENV"
         echo "TERRAGRUNT_PROVIDER_CACHE_DIR=$CACHE_DIR" >> "$GITHUB_ENV"
-    - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+    - uses: chainguard-actions/actions-cache/restore@0f84f3304762f62ffbc6792fd8f9608ebb1b4aee # v4.3.0
       id: restore_cache
       name: restore_cache
       with:
@@ -423,7 +423,7 @@ runs:
       if: ${{ inputs.cache-dependencies-s3 == 'true' }}
     # Then terraform setup happens...
     - name: Setup Terraform
-      uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+      uses: chainguard-actions/hashicorp-setup-terraform@bf7eabe86d1befc2417b5a81e878313802fdbe2a # v3.1.2
       with:
         terraform_version: ${{ inputs.terraform-version }}
         terraform_wrapper: false
@@ -431,15 +431,15 @@ runs:
         cli_config_credentials_hostname: ${{ inputs.terraform-tfe-hostname || 'otaco.app' }}
       if: inputs.setup-terraform == 'true'
     - name: Setup tfenv
-      uses: rhythmictech/actions-setup-tfenv@ef1296cdbec243306d3a3d31909582ca1eeb4627 # v0.1.2
+      uses: chainguard-actions/rhythmictech-actions-setup-tfenv@50bb0273cf79de104f1584306ec00b32ddad074f # v0.1.2
       if: inputs.setup-tfenv == 'true'
     - name: Setup Terragrunt
-      uses: autero1/action-terragrunt@aefb0a43c4f5503a91fefb307745c4d51c26ed0e # v3.0.2
+      uses: chainguard-actions/autero1-action-terragrunt@57440c3aeec3fbe0e72530eeca5246d72fe3d029 # v3.0.2
       with:
         terragrunt-version: ${{ inputs.terragrunt-version }}
       if: inputs.setup-terragrunt == 'true'
     - name: Setup OpenTofu
-      uses: opentofu/setup-opentofu@592200bd4b9bbf4772ace78f887668b1aee8f716 # v1.0.5
+      uses: chainguard-actions/opentofu-setup-opentofu@6d45410166623fe44108dec2109e46dd1a4ed1f5 # v1.0.5
       with:
         tofu_version: ${{ inputs.opentofu-version }}
         tofu_wrapper: false
@@ -447,7 +447,7 @@ runs:
         cli_config_credentials_hostname: ${{ inputs.opentofu-tfe-hostname || 'otaco.app' }}
       if: inputs.setup-opentofu == 'true'
     - name: Setup Pulumi
-      uses: pulumi/actions@a3f382e1242b69ab33854c253c3b580f1226348e # v4.5.1
+      uses: chainguard-actions/pulumi-actions@eabdbdfebcaa07617048920d12632ff2175809eb # v4.5.1
       with:
         tofu_version: ${{ inputs.pulumi-version }}
       if: inputs.setup-pulumi == 'true'
@@ -463,7 +463,7 @@ runs:
       shell: bash
       if: inputs.setup-checkov == 'true'
     - name: setup go
-      uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+      uses: chainguard-actions/actions-setup-go@83f9c2cd42b8b4640e184a87bf05513333cb7334 # v5.5.0
       with:
         go-version-file: "${{ github.action_path }}/cli/go.mod"
         cache: false
@@ -483,7 +483,7 @@ runs:
       shell: bash
       if: ${{ steps.determine-binary-mode.outputs.binary-mode != 'prebuilt' }}
     - name: Adding required env vars for next step
-      uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+      uses: chainguard-actions/actions-github-script@2eb36dfc7b0c45324bad261644779a31d204088b # v7.1.0
       env:
         github-token: $GITHUB_TOKEN
       with:
@@ -617,7 +617,7 @@ runs:
       id: digger-local-run
       shell: bash
       run: "set -euo pipefail\n\ncd $GITHUB_WORKSPACE\n\necho \"\U0001F680 Running digger...\"\nRAW=\"$INPUT_LOCAL_DEV_CLI_PATH\"\n\n# Validate path to prevent command injection\nif [[ \"$RAW\" =~ [^a-zA-Z0-9_./-] ]]; then\n  echo \"❌ Invalid characters in local-dev-cli-path\"\n  exit 1\nfi\n\nif [[ \"$RAW\"  =~ \\.\\. || \"$RAW\" == : || \"$RAW\" != /* ]]; then\n  echo \"❌ traversal/colon/relative not allowed\"; exit 1\nfi        \n\nDIR=$(realpath -- \"$RAW\") || { echo \"❌ not found\"; exit 1; }\n[[ -d \"$DIR\" ]] || { echo \"❌ not a dir\"; exit 1; }        \n\nBIN=\"$DIR/digger\"\n[[ -x \"$BIN\" ]] || { echo \"❌ digger not executable at $BIN\"; exit 1; }        \n\n$BIN\necho \"✅ digger completed\"\n"
-    - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+    - uses: chainguard-actions/actions-cache/save@0f84f3304762f62ffbc6792fd8f9608ebb1b4aee # v4.3.0
       name: cache-save
       if: ${{ always() && inputs.cache-dependencies == 'true' && steps.restore_cache.outputs.cache-hit != 'true' }}
       with:
