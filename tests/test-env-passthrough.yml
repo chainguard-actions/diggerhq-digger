@@ -1,0 +1,85 @@
+name: Test inputs are passed through to the digger CLI environment
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Create fake digger binary that records its environment
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/fake-digger-bin"
+          cat > "$GITHUB_WORKSPACE/fake-digger-bin/digger" <<'EOF'
+          #!/bin/bash
+          env > "$GITHUB_WORKSPACE/digger-env.txt"
+          echo "fake digger ran"
+          EOF
+          chmod +x "$GITHUB_WORKSPACE/fake-digger-bin/digger"
+
+      - name: Run action in local-dev-mode with fake binary
+        id: action
+        uses: .
+        with:
+          local-dev-mode: "true"
+          local-dev-cli-path: ${{ github.workspace }}/fake-digger-bin
+          configure-checkout: "false"
+          # Cloud setup is disabled; these inputs must be accepted but ignored
+          setup-aws: "false"
+          aws-access-key-id: AKIAFAKEKEYID
+          aws-secret-access-key: fake-secret-access-key
+          aws-role-to-assume: arn:aws:iam::123456789012:role/fake-role
+          aws-web-identity-token-file: /tmp/fake-web-identity-token
+          setup-azure: "false"
+          azure-client-id: 00000000-0000-0000-0000-000000000001
+          azure-tenant-id: 00000000-0000-0000-0000-000000000002
+          azure-subscription-id: 00000000-0000-0000-0000-000000000003
+          setup-google-cloud: "false"
+          google-auth-credentials: '{"type":"service_account"}'
+          google-service-account: fake-sa@example.iam.gserviceaccount.com
+          google-lock-bucket: test-lock-bucket
+          # Values forwarded into the digger CLI environment
+          digger-filename: digger-custom.yml
+          digger-organisation: test-org
+          digger-private-key: test-private-key
+          digger-token: test-digger-token
+          upload-plan-destination: aws
+          upload-plan-destination-s3-bucket: test-s3-bucket
+          upload-plan-destination-s3-encryption-enabled: "true"
+          upload-plan-destination-s3-encryption-type: KMS
+          upload-plan-destination-s3-encryption-kms-key-id: test-kms-key
+          upload-plan-destination-azure-container: test-container
+          upload-plan-destination-azure-storage-account: test-storage-account
+          upload-plan-destination-gcp-bucket: test-gcp-bucket
+
+      - name: Assert environment passed to digger
+        run: |
+          f="$GITHUB_WORKSPACE/digger-env.txt"
+          if [ ! -f "$f" ]; then
+            echo "FAIL: fake digger did not run (no $f)"
+            exit 1
+          fi
+          fail=0
+          check() {
+            if grep -qx "$1=$2" "$f"; then
+              echo "PASS: $1=$2"
+            else
+              echo "FAIL: expected $1=$2, got: $(grep "^$1=" "$f" || echo '<unset>')"
+              fail=1
+            fi
+          }
+          check DIGGER_FILENAME digger-custom.yml
+          check DIGGER_ORGANISATION test-org
+          check DIGGER_PRIVATE_KEY test-private-key
+          check DIGGER_TOKEN test-digger-token
+          check PLAN_UPLOAD_DESTINATION aws
+          check AWS_S3_BUCKET test-s3-bucket
+          check PLAN_UPLOAD_S3_ENCRYPTION_ENABLED true
+          check PLAN_UPLOAD_S3_ENCRYPTION_TYPE KMS
+          check PLAN_UPLOAD_S3_ENCRYPTION_KMS_ID test-kms-key
+          check PLAN_UPLOAD_AZURE_STORAGE_CONTAINER_NAME test-container
+          check PLAN_UPLOAD_AZURE_STORAGE_ACCOUNT_NAME test-storage-account
+          check GOOGLE_STORAGE_PLAN_ARTEFACT_BUCKET test-gcp-bucket
+          check GOOGLE_STORAGE_LOCK_BUCKET test-lock-bucket
+          exit $fail
