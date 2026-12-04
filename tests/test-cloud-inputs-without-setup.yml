@@ -1,0 +1,62 @@
+name: Test cloud credential inputs are ignored when setup flags are false
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Create fake digger CLI
+        run: |
+          unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY || true
+          mkdir -p /tmp/fake-digger-cloud
+          rm -f /tmp/digger-cloud.env
+          cat > /tmp/fake-digger-cloud/digger <<'EOF'
+          #!/bin/bash
+          {
+            echo "AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}"
+            echo "AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}"
+            echo "AZURE_CLIENT_ID=${AZURE_CLIENT_ID:-}"
+          } > /tmp/digger-cloud.env
+          echo "fake digger ran"
+          EOF
+          chmod +x /tmp/fake-digger-cloud/digger
+      - id: action
+        uses: .
+        with:
+          local-dev-mode: "true"
+          local-dev-cli-path: /tmp/fake-digger-cloud
+          configure-checkout: "false"
+          setup-aws: "false"
+          aws-access-key-id: AKIAFAKEFAKEFAKE0000
+          aws-secret-access-key: fakesecretvalue
+          aws-role-to-assume: arn:aws:iam::123456789012:role/fake-role
+          aws-web-identity-token-file: /tmp/fake-token-file
+          setup-azure: "false"
+          azure-client-id: 00000000-0000-0000-0000-000000000001
+          azure-tenant-id: 00000000-0000-0000-0000-000000000002
+          azure-subscription-id: 00000000-0000-0000-0000-000000000003
+          setup-google-cloud: "false"
+          google-auth-credentials: '{"type":"service_account"}'
+          google-workload-identity-provider: projects/1/locations/global/workloadIdentityPools/p/providers/x
+          google-workload-identity-provider-audience: fake-audience
+          google-service-account: fake@fake-project.iam.gserviceaccount.com
+      - name: Assert credential setup steps were skipped
+        env:
+          OUTCOME: ${{ steps.action.outcome }}
+        run: |
+          echo "outcome: $OUTCOME"
+          if [ "$OUTCOME" != "success" ]; then
+            echo "FAIL: action did not succeed"
+            exit 1
+          fi
+          if [ ! -f /tmp/digger-cloud.env ]; then
+            echo "FAIL: fake digger was not executed"
+            exit 1
+          fi
+          cat /tmp/digger-cloud.env
+          if grep -qxF "AWS_ACCESS_KEY_ID=AKIAFAKEFAKEFAKE0000" /tmp/digger-cloud.env; then
+            echo "FAIL: AWS credentials were configured although setup-aws=false"
+            exit 1
+          fi
+          echo "PASS"
