@@ -1,0 +1,50 @@
+name: Test cloud credential inputs are ignored when setup flags are false
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Create fake digger binary
+        run: |
+          mkdir -p /tmp/fake-digger-cloud
+          cat > /tmp/fake-digger-cloud/digger <<'EOF'
+          #!/bin/bash
+          env > /tmp/fake-digger-cloud-env.txt
+          EOF
+          chmod +x /tmp/fake-digger-cloud/digger
+          rm -f /tmp/fake-digger-cloud-env.txt
+      - id: action
+        uses: .
+        with:
+          local-dev-mode: "true"
+          local-dev-cli-path: /tmp/fake-digger-cloud
+          configure-checkout: "false"
+          setup-aws: "false"
+          aws-access-key-id: AKIAFAKEFAKEFAKE
+          aws-secret-access-key: fakesecretfakesecret
+          aws-role-to-assume: arn:aws:iam::123456789012:role/fake
+          aws-web-identity-token-file: /tmp/fake-token-file
+          setup-azure: "false"
+          azure-client-id: 00000000-0000-0000-0000-000000000001
+          azure-tenant-id: 00000000-0000-0000-0000-000000000002
+          azure-subscription-id: 00000000-0000-0000-0000-000000000003
+          setup-google-cloud: "false"
+          google-auth-credentials: '{"type":"service_account"}'
+          google-service-account: fake@example.iam.gserviceaccount.com
+      - name: Assert digger ran without cloud credentials configured
+        run: |
+          if [ ! -f /tmp/fake-digger-cloud-env.txt ]; then
+            echo "FAIL: fake digger was not executed"
+            exit 1
+          fi
+          if grep -q "AKIAFAKEFAKEFAKE" /tmp/fake-digger-cloud-env.txt; then
+            echo "FAIL: AWS credentials were configured despite setup-aws=false"
+            exit 1
+          fi
+          if grep -q "^GOOGLE_APPLICATION_CREDENTIALS=" /tmp/fake-digger-cloud-env.txt; then
+            echo "FAIL: Google credentials configured despite setup-google-cloud=false"
+            exit 1
+          fi
+          echo "PASS"

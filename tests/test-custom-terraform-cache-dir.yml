@@ -1,0 +1,39 @@
+name: Test custom terraform-cache-dir is exported
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Create fake digger binary
+        run: |
+          mkdir -p /tmp/fake-digger-cache-bin
+          cat > /tmp/fake-digger-cache-bin/digger <<'EOF'
+          #!/bin/bash
+          env > /tmp/fake-digger-cache-env.txt
+          EOF
+          chmod +x /tmp/fake-digger-cache-bin/digger
+          rm -f /tmp/fake-digger-cache-env.txt
+      - id: action
+        uses: .
+        with:
+          local-dev-mode: "true"
+          local-dev-cli-path: /tmp/fake-digger-cache-bin
+          configure-checkout: "false"
+          terraform-cache-dir: /tmp/my-tf-cache
+      - name: Assert cache dir env vars
+        run: |
+          if [ ! -f /tmp/fake-digger-cache-env.txt ]; then
+            echo "FAIL: fake digger not executed"
+            exit 1
+          fi
+          for v in TF_PLUGIN_CACHE_DIR TG_PROVIDER_CACHE_DIR TERRAGRUNT_PROVIDER_CACHE_DIR; do
+            line="$(grep -E "^$v=" /tmp/fake-digger-cache-env.txt || true)"
+            echo "actual: $line"
+            if [ "$line" != "$v=/tmp/my-tf-cache" ]; then
+              echo "FAIL: expected $v=/tmp/my-tf-cache"
+              exit 1
+            fi
+          done
+          echo "PASS"

@@ -1,0 +1,49 @@
+name: Test setup-terraform installs terraform into tool-cache-dir
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Create fake digger binary
+        run: |
+          mkdir -p /tmp/fake-digger-tf-bin
+          cat > /tmp/fake-digger-tf-bin/digger <<'EOF'
+          #!/bin/bash
+          command -v terraform > /tmp/fake-digger-tf-which.txt || echo "missing" > /tmp/fake-digger-tf-which.txt
+          EOF
+          chmod +x /tmp/fake-digger-tf-bin/digger
+          rm -f /tmp/fake-digger-tf-which.txt
+      - id: action
+        uses: .
+        with:
+          local-dev-mode: "true"
+          local-dev-cli-path: /tmp/fake-digger-tf-bin
+          configure-checkout: "false"
+          setup-terraform: "true"
+          terraform-version: v1.5.5
+          tool-cache-dir: /tmp/digger-tool-cache
+      - name: Assert terraform installed in tool cache
+        run: |
+          BIN=$(ls /tmp/digger-tool-cache/terraform/1.5.5/*/terraform 2>/dev/null | head -n1)
+          echo "bin: $BIN"
+          if [ -z "$BIN" ] || [ ! -x "$BIN" ]; then
+            echo "FAIL: terraform binary not found in tool cache"
+            exit 1
+          fi
+          OUT="$(CHECKPOINT_DISABLE=1 "$BIN" version)"
+          echo "$OUT"
+          if ! echo "$OUT" | grep -q "Terraform v1.5.5"; then
+            echo "FAIL: unexpected terraform version"
+            exit 1
+          fi
+          echo "PASS"
+      - name: Assert terraform was on PATH for digger
+        run: |
+          WHICH="$(cat /tmp/fake-digger-tf-which.txt)"
+          echo "which: $WHICH"
+          case "$WHICH" in
+            /tmp/digger-tool-cache/terraform/1.5.5/*/terraform) echo "PASS" ;;
+            *) echo "FAIL: terraform from tool cache not on PATH"; exit 1 ;;
+          esac

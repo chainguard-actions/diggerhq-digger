@@ -1,0 +1,71 @@
+name: Test plan upload and digger backend inputs are passed to digger
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Create fake digger binary
+        run: |
+          mkdir -p /tmp/fake-digger-upload
+          cat > /tmp/fake-digger-upload/digger <<'EOF'
+          #!/bin/bash
+          echo "fake digger invoked"
+          env > /tmp/fake-digger-upload-env.txt
+          EOF
+          chmod +x /tmp/fake-digger-upload/digger
+          rm -f /tmp/fake-digger-upload-env.txt
+      - id: action
+        uses: .
+        with:
+          local-dev-mode: "true"
+          local-dev-cli-path: /tmp/fake-digger-upload
+          configure-checkout: "false"
+          upload-plan-destination: aws
+          upload-plan-destination-s3-bucket: my-plan-bucket
+          upload-plan-destination-s3-encryption-enabled: "true"
+          upload-plan-destination-s3-encryption-type: KMS
+          upload-plan-destination-s3-encryption-kms-key-id: my-kms-key
+          upload-plan-destination-azure-container: my-container
+          upload-plan-destination-azure-storage-account: mystorageaccount
+          upload-plan-destination-gcp-bucket: my-gcp-bucket
+          google-lock-bucket: my-lock-bucket
+          digger-filename: digger-alt.yml
+          digger-organisation: my-org
+          digger-private-key: fake-private-key-value
+          digger-token: fake-digger-token-value
+          digger-hostname: https://digger.example.com
+          disable-locking: "true"
+          post-plans-as-one-comment: "true"
+      - name: Assert inputs passed as env vars
+        run: |
+          if [ ! -f /tmp/fake-digger-upload-env.txt ]; then
+            echo "FAIL: fake digger was not executed"
+            exit 1
+          fi
+          check() {
+            if ! grep -qx "$1" /tmp/fake-digger-upload-env.txt; then
+              echo "FAIL: expected env '$1'"
+              grep -E "^${1%%=*}=" /tmp/fake-digger-upload-env.txt || true
+              exit 1
+            fi
+            echo "ok: $1"
+          }
+          check "PLAN_UPLOAD_DESTINATION=aws"
+          check "AWS_S3_BUCKET=my-plan-bucket"
+          check "PLAN_UPLOAD_S3_ENCRYPTION_ENABLED=true"
+          check "PLAN_UPLOAD_S3_ENCRYPTION_TYPE=KMS"
+          check "PLAN_UPLOAD_S3_ENCRYPTION_KMS_ID=my-kms-key"
+          check "PLAN_UPLOAD_AZURE_STORAGE_CONTAINER_NAME=my-container"
+          check "PLAN_UPLOAD_AZURE_STORAGE_ACCOUNT_NAME=mystorageaccount"
+          check "GOOGLE_STORAGE_PLAN_ARTEFACT_BUCKET=my-gcp-bucket"
+          check "GOOGLE_STORAGE_LOCK_BUCKET=my-lock-bucket"
+          check "DIGGER_FILENAME=digger-alt.yml"
+          check "DIGGER_ORGANISATION=my-org"
+          check "DIGGER_PRIVATE_KEY=fake-private-key-value"
+          check "DIGGER_TOKEN=fake-digger-token-value"
+          check "DIGGER_HOSTNAME=https://digger.example.com"
+          check "DISABLE_LOCKING=true"
+          check "ACCUMULATE_PLANS=true"
+          echo "PASS"
