@@ -1,0 +1,44 @@
+name: Test custom terraform-cache-dir is propagated
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Create fake digger binary
+        run: |
+          rm -rf /tmp/fake-digger /tmp/digger-env.txt
+          mkdir -p /tmp/fake-digger
+          cat > /tmp/fake-digger/digger <<'EOF'
+          #!/bin/bash
+          {
+            echo "TF_PLUGIN_CACHE_DIR=${TF_PLUGIN_CACHE_DIR}"
+            echo "TG_PROVIDER_CACHE_DIR=${TG_PROVIDER_CACHE_DIR}"
+            echo "TERRAGRUNT_PROVIDER_CACHE_DIR=${TERRAGRUNT_PROVIDER_CACHE_DIR}"
+          } > /tmp/digger-env.txt
+          EOF
+          chmod +x /tmp/fake-digger/digger
+      - id: action
+        uses: .
+        with:
+          local-dev-mode: "true"
+          local-dev-cli-path: /tmp/fake-digger
+          configure-checkout: "false"
+          terraform-cache-dir: /tmp/my-tf-cache
+      - name: Assert cache dir env vars
+        run: |
+          if [ ! -f /tmp/digger-env.txt ]; then
+            echo "FAIL: fake digger was not executed"
+            exit 1
+          fi
+          cat /tmp/digger-env.txt
+          for l in "TF_PLUGIN_CACHE_DIR=/tmp/my-tf-cache" \
+                   "TG_PROVIDER_CACHE_DIR=/tmp/my-tf-cache" \
+                   "TERRAGRUNT_PROVIDER_CACHE_DIR=/tmp/my-tf-cache"; do
+            if ! grep -qxF "$l" /tmp/digger-env.txt; then
+              echo "FAIL: expected '$l'"
+              exit 1
+            fi
+          done
+          echo "PASS"

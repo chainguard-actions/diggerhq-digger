@@ -1,0 +1,54 @@
+name: Test setup-terraform installs terraform into tool-cache-dir
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Create fake digger binary
+        run: |
+          rm -rf /tmp/fake-digger /tmp/digger-tf.txt /tmp/tool-cache
+          mkdir -p /tmp/fake-digger
+          cat > /tmp/fake-digger/digger <<'EOF'
+          #!/bin/bash
+          CHECKPOINT_DISABLE=1 terraform version > /tmp/digger-tf.txt 2>&1
+          EOF
+          chmod +x /tmp/fake-digger/digger
+      - id: action
+        uses: .
+        with:
+          local-dev-mode: "true"
+          local-dev-cli-path: /tmp/fake-digger
+          configure-checkout: "false"
+          setup-terraform: "true"
+          terraform-version: v1.5.5
+          tool-cache-dir: /tmp/tool-cache
+          terraform-tfe-token: test-token-123
+          terraform-tfe-hostname: app.example.com
+      - name: Assert terraform installed in tool cache
+        run: |
+          ls -R /tmp/tool-cache/terraform || true
+          BIN=$(ls /tmp/tool-cache/terraform/1.5.5/*/terraform 2>/dev/null | head -n1)
+          if [ -z "$BIN" ] || [ ! -x "$BIN" ]; then
+            echo "FAIL: terraform binary not found in tool cache"
+            exit 1
+          fi
+          echo "PASS: $BIN"
+      - name: Assert digger saw terraform 1.5.5 on PATH
+        run: |
+          cat /tmp/digger-tf.txt || { echo "FAIL: digger did not run"; exit 1; }
+          if ! grep -q "Terraform v1.5.5" /tmp/digger-tf.txt; then
+            echo "FAIL: expected Terraform v1.5.5"
+            exit 1
+          fi
+          echo "PASS"
+      - name: Assert TFE credentials written
+        run: |
+          F="${TF_CLI_CONFIG_FILE:-$HOME/.terraformrc}"
+          cat "$F" || { echo "FAIL: creds file missing"; exit 1; }
+          if ! grep -q 'credentials "app.example.com"' "$F" || ! grep -q 'token = "test-token-123"' "$F"; then
+            echo "FAIL: credentials block not found"
+            exit 1
+          fi
+          echo "PASS"

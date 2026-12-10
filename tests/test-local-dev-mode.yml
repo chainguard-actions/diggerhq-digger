@@ -1,0 +1,71 @@
+name: Test local dev mode runs provided digger binary with expected env
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Create fake digger binary
+        run: |
+          rm -rf /tmp/fake-digger /tmp/digger-env.txt
+          mkdir -p /tmp/fake-digger
+          cat > /tmp/fake-digger/digger <<'EOF'
+          #!/bin/bash
+          {
+            echo "PWD=$(pwd)"
+            echo "INPUT_DIGGER_MODE=${INPUT_DIGGER_MODE}"
+            echo "INPUT_DIGGER_COMMAND=${INPUT_DIGGER_COMMAND}"
+            echo "INPUT_DIGGER_PROJECT=${INPUT_DIGGER_PROJECT}"
+            echo "DIGGER_HOSTNAME=${DIGGER_HOSTNAME}"
+            echo "DIGGER_LOG_LEVEL=${DIGGER_LOG_LEVEL}"
+            echo "NO_BACKEND=${NO_BACKEND}"
+            echo "REPORTING_STRATEGY=${REPORTING_STRATEGY}"
+            echo "TF_PLUGIN_CACHE_DIR=${TF_PLUGIN_CACHE_DIR}"
+            echo "TG_PROVIDER_CACHE=${TG_PROVIDER_CACHE}"
+          } > /tmp/digger-env.txt
+          echo "fake digger ran"
+          EOF
+          chmod +x /tmp/fake-digger/digger
+      - id: action
+        uses: .
+        with:
+          local-dev-mode: "true"
+          local-dev-cli-path: /tmp/fake-digger
+          configure-checkout: "false"
+          mode: manual
+          command: digger plan
+          project: my-project
+          no-backend: "true"
+          log-level: DEBUG
+      - name: Assert fake digger ran with expected env
+        run: |
+          if [ ! -f /tmp/digger-env.txt ]; then
+            echo "FAIL: fake digger was not executed"
+            exit 1
+          fi
+          cat /tmp/digger-env.txt
+          check() {
+            if ! grep -qxF "$1" /tmp/digger-env.txt; then
+              echo "FAIL: expected line '$1'"
+              exit 1
+            fi
+          }
+          check "INPUT_DIGGER_MODE=manual"
+          check "INPUT_DIGGER_COMMAND=digger plan"
+          check "INPUT_DIGGER_PROJECT=my-project"
+          check "DIGGER_HOSTNAME=https://cloud.digger.dev"
+          check "DIGGER_LOG_LEVEL=DEBUG"
+          check "NO_BACKEND=true"
+          check "REPORTING_STRATEGY=comments_per_run"
+          check "TF_PLUGIN_CACHE_DIR=$GITHUB_WORKSPACE/cache"
+          check "TG_PROVIDER_CACHE=0"
+          check "PWD=$GITHUB_WORKSPACE"
+          echo "PASS"
+      - name: Assert cache dir created
+        run: |
+          if [ ! -d "$GITHUB_WORKSPACE/cache" ]; then
+            echo "FAIL: cache dir not created"
+            exit 1
+          fi
+          echo "PASS"

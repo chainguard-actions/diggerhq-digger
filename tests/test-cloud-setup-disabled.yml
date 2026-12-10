@@ -1,0 +1,53 @@
+name: Test cloud credential inputs are ignored when setup flags are false
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Create fake digger binary
+        run: |
+          rm -rf /tmp/fake-digger-cloud /tmp/digger-cloud-ran.txt
+          mkdir -p /tmp/fake-digger-cloud
+          cat > /tmp/fake-digger-cloud/digger <<'EOF'
+          #!/bin/bash
+          {
+            echo "AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}"
+            echo "GOOGLE_APPLICATION_CREDENTIALS=${GOOGLE_APPLICATION_CREDENTIALS:-}"
+          } > /tmp/digger-cloud-ran.txt
+          echo "fake digger ran"
+          EOF
+          chmod +x /tmp/fake-digger-cloud/digger
+      - id: action
+        uses: .
+        with:
+          local-dev-mode: "true"
+          local-dev-cli-path: /tmp/fake-digger-cloud
+          configure-checkout: "false"
+          setup-aws: "false"
+          aws-access-key-id: AKIAFAKEFAKEFAKE
+          aws-secret-access-key: fake-secret
+          aws-role-to-assume: arn:aws:iam::123456789012:role/fake
+          aws-web-identity-token-file: /tmp/fake-token-file
+          setup-azure: "false"
+          azure-client-id: 00000000-0000-0000-0000-000000000001
+          azure-tenant-id: 00000000-0000-0000-0000-000000000002
+          azure-subscription-id: 00000000-0000-0000-0000-000000000003
+          setup-google-cloud: "false"
+          google-auth-credentials: '{"type":"service_account"}'
+          google-workload-identity-provider: projects/1/locations/global/workloadIdentityPools/p/providers/x
+          google-workload-identity-provider-audience: my-audience
+          google-service-account: sa@project.iam.gserviceaccount.com
+      - name: Assert digger ran and no cloud credentials were configured
+        run: |
+          if [ ! -f /tmp/digger-cloud-ran.txt ]; then
+            echo "FAIL: fake digger was not executed"
+            exit 1
+          fi
+          cat /tmp/digger-cloud-ran.txt
+          if grep -qxF "AWS_ACCESS_KEY_ID=AKIAFAKEFAKEFAKE" /tmp/digger-cloud-ran.txt; then
+            echo "FAIL: AWS credentials were configured despite setup-aws=false"
+            exit 1
+          fi
+          echo "PASS"
