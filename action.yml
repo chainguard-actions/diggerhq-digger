@@ -446,7 +446,7 @@ runs:
       if: inputs.setup-terraform == 'true'
 
     - name: Setup tfenv
-      uses: chainguard-actions/rhythmictech-actions-setup-tfenv@50bb0273cf79de104f1584306ec00b32ddad074f # v0.1.2
+      uses: chainguard-actions/rhythmictech-actions-setup-tfenv@d298695267450943533f9b7fa965988521ddcb5c # v0.1.2
       if: inputs.setup-tfenv == 'true'
 
     - name: Setup Terragrunt
